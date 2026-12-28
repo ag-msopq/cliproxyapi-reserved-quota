@@ -7,7 +7,8 @@ copyrights; the following projects are credited for their contributions.
 - [Weekly Quota Router, Thomas Witt, v0.13.1](https://github.com/thomaswitt/cliproxyapi-quota-router/tree/5d81bf3ab126251be3a4af0ea08d0725a0e0f81b)
   (MIT, [LICENSE](LICENSE)). The starting point for this project. The native
   ABI bridge, quota parsing and polling, management integration, remembered
-  login reader and integration test approach retain or adapt upstream work.
+  login reader, integration test approach and multi-platform release workflow
+  retain or adapt upstream work.
   The reserve engine, database schema and dashboard were rewritten for this
   narrower purpose.
 - [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) (MIT,

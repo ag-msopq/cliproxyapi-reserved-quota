@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -386,9 +387,38 @@ func TestLateCorrection(t *testing.T) {
 	}
 }
 
+func TestDatabaseURI(t *testing.T) {
+	for path, want := range map[string]string{
+		"/data/a b?#%.sqlite": "file:///data/a%20b%3F%23%25.sqlite?",
+		"C:/Users/a b/state":  "file:///C:/Users/a%20b/state?",
+	} {
+		if got := databaseURI(path); !strings.HasPrefix(got, want) {
+			t.Errorf("%s: %s", path, got)
+		}
+	}
+	// SQLite must open exactly this file, also with characters special in URIs.
+	path := filepath.Join(t.TempDir(), "a b#%.sqlite")
+	s, err := openStore(path, epoch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if info, err := os.Stat(path); err != nil || info.Size() == 0 {
+		t.Fatal("database opened elsewhere", err)
+	}
+}
+
 func TestDatabasePath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	local, err := filepath.Abs("plugins/data/reserved-quota/state.sqlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat("/CLIProxyAPI/plugins"); err == nil && info.IsDir() {
+		local = "/CLIProxyAPI/plugins/data/reserved-quota/state.sqlite"
+	}
 	for config, want := range map[string]string{
-		"enabled: true": "/CLIProxyAPI/plugins/data/reserved-quota/state.sqlite",
+		"enabled: true": local,
 		"database: /var/lib/reserved-quota/state.sqlite": "/var/lib/reserved-quota/state.sqlite",
 	} {
 		// Reconfigure an existing engine so the test never touches the real paths.

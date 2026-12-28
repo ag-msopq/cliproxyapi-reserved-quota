@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -15,6 +16,16 @@ const retention = 30 * 24 * time.Hour
 const pageSize = 50
 
 type store struct{ *sql.DB }
+
+// SQLite expects file:///C:/dir/state.sqlite for a Windows path.
+func databaseURI(path string) string {
+	path = filepath.ToSlash(path)
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	u := url.URL{Scheme: "file", Path: path, RawQuery: "_journal_mode=WAL&_busy_timeout=50&_synchronous=FULL&_secure_delete=on"}
+	return u.String()
+}
 
 func openStore(path string, now time.Time) (*store, error) {
 	if !filepath.IsAbs(path) {
@@ -30,8 +41,7 @@ func openStore(path string, now time.Time) (*store, error) {
 	if err = f.Close(); err != nil {
 		return nil, err
 	}
-	u := url.URL{Scheme: "file", Path: path, RawQuery: "_journal_mode=WAL&_busy_timeout=50&_synchronous=FULL&_secure_delete=on"}
-	db, err := sql.Open("sqlite3", u.String())
+	db, err := sql.Open("sqlite3", databaseURI(path))
 	if err != nil {
 		return nil, err
 	}

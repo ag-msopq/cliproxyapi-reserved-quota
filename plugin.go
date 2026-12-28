@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -13,7 +15,7 @@ import (
 )
 
 const pluginID = "reserved-quota"
-const pluginVersion = "0.1.0"
+const pluginVersion = "0.1.1"
 
 func main() {}
 
@@ -21,6 +23,17 @@ type plugin struct {
 	sync.RWMutex
 	engine *engine
 	path   string
+}
+
+// CPA's default plugins directory is relative to its working directory, which is
+// /CLIProxyAPI in the official image. Prefer that one even if a container starts
+// elsewhere, so that existing installations keep their data.
+func defaultDatabase() (string, error) {
+	root := "/CLIProxyAPI/plugins"
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		root = "plugins"
+	}
+	return filepath.Abs(filepath.Join(root, "data", pluginID, "state.sqlite"))
 }
 
 func (p *plugin) register(raw []byte) (any, error) {
@@ -42,7 +55,11 @@ func (p *plugin) register(raw []byte) (any, error) {
 		return nil, errors.New("invalid reserved-quota configuration")
 	}
 	if cfg.Database == "" {
-		cfg.Database = "/CLIProxyAPI/plugins/data/" + pluginID + "/state.sqlite"
+		path, err := defaultDatabase()
+		if err != nil {
+			return nil, err
+		}
+		cfg.Database = path
 	}
 	p.Lock()
 	defer p.Unlock()
