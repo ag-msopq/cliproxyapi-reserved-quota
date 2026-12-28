@@ -1,0 +1,16 @@
+/dist/
+/node_modules/
+/.venv/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+*.so
+*.sqlite*
+*.db*
+*.log
+.env
+.env.*
+/config.yaml
+/auths/
+/plugins/
+.DS_Store

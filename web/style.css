@@ -1,0 +1,302 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#fff, #151412);
+  --surface: light-dark(#fff, #16171b);
+  --control: light-dark(#fff, #1f2025);
+  --muted: light-dark(#585960, #adaeb8);
+  --line: light-dark(#e2e3e7, #303138);
+  --border: light-dark(#c6c9cf, #51535f);
+  --accent: light-dark(#0e3f66, #79bcea);
+  --solid: light-dark(#0e3f66, #1d5f8f);
+  --alert: light-dark(#96400d, #f4c473);
+  --radius: 0.55rem;
+  font:
+    100%/1.45 system-ui,
+    sans-serif;
+  color: light-dark(#16161a, #eeeef2);
+  background: var(--page);
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+:root[data-theme='white'] {
+  color-scheme: light;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --page: #efece5;
+  --surface: #fbfaf6;
+  --line: #e0dcd2;
+  --border: #cdc8bc;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 66rem;
+  margin: auto;
+  padding: 2rem clamp(1rem, 3vw, 2rem);
+}
+/* Management Center floats its toolbar over the top of the iframe. */
+:root.embedded {
+  scroll-padding-top: 6rem;
+}
+.embedded main {
+  padding-top: 6rem;
+}
+header,
+.toolbar,
+.actions,
+.control,
+button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.toolbar {
+  margin: 1.15rem 0 0.85rem;
+}
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+}
+h1 {
+  font-size: 1.55rem;
+  letter-spacing: -0.03em;
+}
+h2 {
+  font-size: 1.15rem;
+  letter-spacing: -0.015em;
+}
+h3 {
+  font-size: 1rem;
+}
+p,
+small,
+header span,
+th {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+p {
+  margin: 0.35rem 0 1rem;
+}
+#notice,
+.error,
+.blocked {
+  color: var(--alert);
+}
+#notice:empty {
+  margin: 0;
+}
+#login {
+  margin-top: 1.5rem;
+  max-width: 30rem;
+}
+#login .control {
+  margin: 0.5rem 0;
+}
+#key {
+  min-width: 0;
+  flex: 1;
+  padding-inline: 0.8rem;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+button,
+#key,
+.amount {
+  background: var(--control);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-height: 2.45rem;
+  box-shadow: 0 1px 2px #1016250a;
+}
+button {
+  cursor: pointer;
+  justify-content: center;
+  gap: 0.45rem;
+  font-size: 0.92rem;
+  font-weight: 550;
+  padding: 0.5rem 1rem;
+}
+button.primary {
+  background: var(--solid);
+  color: white;
+  border-color: transparent;
+}
+button:enabled:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--control));
+}
+button.primary:enabled:hover {
+  background: light-dark(#15507f, #246ea4);
+}
+button:enabled:active {
+  transform: translateY(1px);
+}
+button:disabled,
+.amount:has(:disabled) {
+  background: transparent;
+  color: var(--muted);
+  border-color: var(--line);
+  cursor: default;
+  box-shadow: none;
+}
+button:focus-visible,
+#key:focus,
+.amount:focus-within,
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+label {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-size: 0.92rem;
+}
+.amount {
+  gap: 0.2rem;
+  padding: 0 0.65rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+input[type='number'] {
+  width: 3.2rem;
+  font-size: 1rem;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: light-dark(#16161a, #eeeef2);
+  text-align: right;
+}
+input[type='number']:disabled {
+  color: var(--muted);
+}
+input[type='checkbox'] {
+  width: 1.2rem;
+  height: 1.2rem;
+  cursor: pointer;
+  accent-color: var(--solid);
+}
+#accounts,
+.scroll {
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+  background: var(--surface);
+  border-radius: 0.8rem;
+  border: 1px solid var(--line);
+}
+#accounts {
+  margin-bottom: 2rem;
+}
+#accounts > p,
+#empty {
+  padding: 1rem;
+  margin: 0;
+}
+.account {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) repeat(2, 13rem) 6rem;
+  align-items: start;
+  padding: 1rem 1.2rem;
+  gap: 1rem;
+}
+.account + .account {
+  border-top: 1px solid var(--line);
+}
+.account small {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 0.25rem;
+}
+.identity {
+  padding-top: 0.35rem;
+}
+.actions {
+  justify-content: end;
+  gap: 0.25rem;
+}
+.actions button {
+  min-width: 5rem;
+}
+.actions output {
+  font-size: 0.85rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.scroll {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  white-space: nowrap;
+}
+th {
+  font-weight: 500;
+  line-height: 1.25;
+  vertical-align: bottom;
+  background: color-mix(in srgb, var(--muted) 6%, transparent);
+}
+td {
+  border-top: 1px solid var(--line);
+}
+td:nth-child(2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 10rem;
+}
+#more {
+  margin-top: 1rem;
+}
+@media (max-width: 53rem) {
+  .account {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .identity,
+  .actions {
+    grid-column: 1/-1;
+  }
+  .actions {
+    justify-content: start;
+  }
+}
+@media (max-width: 31rem) {
+  .account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .account .control {
+    justify-content: space-between;
+  }
+  .actions button {
+    width: 100%;
+  }
+  #key {
+    font-size: 1rem;
+  }
+}
