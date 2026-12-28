@@ -48,6 +48,8 @@ func (p *plugin) register(raw []byte) (any, error) {
 		Database string `yaml:"database"`
 		Enabled  bool   `yaml:"enabled"`
 		Priority int    `yaml:"priority"`
+		// CPA passes its installation manifest alongside plugin settings.
+		Store yaml.Node `yaml:"store"`
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(req.Config))
 	decoder.KnownFields(true)

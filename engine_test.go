@@ -419,6 +419,13 @@ func TestDatabasePath(t *testing.T) {
 	}
 	for config, want := range map[string]string{
 		"enabled: true": local,
+		`enabled: true
+priority: 1
+store:
+  id: reserved-quota
+  version: 0.1.1
+  install:
+    type: github-release`: local,
 		"database: /var/lib/reserved-quota/state.sqlite": "/var/lib/reserved-quota/state.sqlite",
 	} {
 		// Reconfigure an existing engine so the test never touches the real paths.
