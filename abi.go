@@ -1,41 +1,6 @@
 package main
 
-/*
-#include <stdint.h>
-#include <stdlib.h>
-typedef struct {
-  void *ptr;
-  size_t len;
-} buffer;
-typedef struct {
-  uint32_t version;
-  void *ctx;
-  int (*call)(void *, const char *, const uint8_t *, size_t, buffer *);
-  void (*release)(void *, size_t);
-} host_api;
-typedef struct {
-  uint32_t version;
-  int (*call)(char *, uint8_t *, size_t, buffer *);
-  void (*release)(void *, size_t);
-  void (*shutdown)(void);
-} plugin_api;
-extern int dispatch(char *, uint8_t *, size_t, buffer *);
-extern void release(void *, size_t);
-extern void shutdownPlugin(void);
-static void setup(plugin_api *p) {
-  p->version = 1;
-  p->call = dispatch;
-  p->release = release;
-  p->shutdown = shutdownPlugin;
-}
-static int invoke(host_api *h, char *m, uint8_t *b, size_t n, buffer *r) {
-  return h->call(h->ctx, m, b, n, r);
-}
-static void freeHost(host_api *h, buffer r) {
-  if (r.ptr)
-    h->release(r.ptr, r.len);
-}
-*/
+// #include "bridge.h"
 import "C"
 import (
 	"encoding/json"
@@ -44,17 +9,6 @@ import (
 )
 
 var app plugin
-var hostAPI *C.host_api
-
-//export cliproxy_plugin_init
-func cliproxy_plugin_init(host *C.host_api, plugin *C.plugin_api) C.int {
-	if host == nil || plugin == nil || host.version != 1 {
-		return 1
-	}
-	hostAPI = host
-	C.setup(plugin)
-	return 0
-}
 
 //export dispatch
 func dispatch(method *C.char, data *C.uint8_t, size C.size_t, out *C.buffer) C.int {
@@ -77,9 +31,6 @@ func dispatch(method *C.char, data *C.uint8_t, size C.size_t, out *C.buffer) C.i
 	return 0
 }
 
-//export release
-func release(p unsafe.Pointer, _ C.size_t) { C.free(p) }
-
 //export shutdownPlugin
 func shutdownPlugin() { app.stop() }
 
@@ -93,8 +44,8 @@ func hostCall(method string, input any, output any) error {
 	p := C.CBytes(data)
 	defer C.free(p)
 	var out C.buffer
-	code := C.invoke(hostAPI, m, (*C.uint8_t)(p), C.size_t(len(data)), &out)
-	defer C.freeHost(hostAPI, out)
+	code := C.host_call(m, (*C.uint8_t)(p), C.size_t(len(data)), &out)
+	defer func() { C.host_release(out) }()
 	var env struct {
 		OK     bool
 		Result json.RawMessage

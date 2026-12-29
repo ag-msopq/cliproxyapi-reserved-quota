@@ -3,5 +3,7 @@
 !go.mod
 !go.sum
 !*.go
+!*.c
+!*.h
 *_test.go
 !web/

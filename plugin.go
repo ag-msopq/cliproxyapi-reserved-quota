@@ -15,7 +15,7 @@ import (
 )
 
 const pluginID = "reserved-quota"
-const pluginVersion = "0.1.1"
+const pluginVersion = "0.1.2"
 
 func main() {}
 
