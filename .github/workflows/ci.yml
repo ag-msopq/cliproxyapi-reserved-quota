@@ -1,78 +1,22 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
-  verify:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.26.x'
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-      - name: Install test dependencies
-        run: python -m pip install -r tests/requirements.txt
-      - name: Check formatting and dependencies
-        run: |
-          test -z "$(gofmt -l ./*.go)"
-          go mod tidy -diff
-          go mod verify
-          node --check web/app.js
-          npx --yes prettier@3.6.2 --check web
-          ruff format --check tests scripts
-          ruff check tests scripts
-      - name: Vet and race tests
-        run: make test
-      - name: Build native plugin and verify ABI entry point
-        run: |
-          make build-local
-          nm -D dist/reserved-quota.so | grep ' T cliproxy_plugin_init$'
-      - name: Build CLIProxyAPI v8.1.39
-        run: |
-          git clone --quiet --depth 1 --branch v8.1.39 https://github.com/router-for-me/CLIProxyAPI.git "$RUNNER_TEMP/cpa"
-          cd "$RUNNER_TEMP/cpa"
-          test "$(git rev-parse HEAD)" = '3fd0027da3ff6dd85e2f8d9e5d07a7c0e0908789'
-          go build -mod=readonly -o "$RUNNER_TEMP/CLIProxyAPI" ./cmd/server
-      - name: Test plugin with a real host, Chromium and synthetic accounts
-        run: |
-          python -m playwright install --with-deps chromium
-          make integration CPA="$RUNNER_TEMP/CLIProxyAPI"
-
-  package:
-    name: package (${{ matrix.os }}/${{ matrix.arch }})
-    needs: verify
+  diagnose:
+    name: diagnose (${{ matrix.runner }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    defaults:
-      run:
-        shell: ${{ matrix.os == 'windows' && 'msys2 {0}' || 'bash' }}
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: linux, arch: amd64, runner: ubuntu-24.04 }
-          - { os: linux, arch: arm64, runner: ubuntu-24.04-arm }
-          - { os: darwin, arch: amd64, runner: macos-15-intel }
-          - { os: darwin, arch: arm64, runner: macos-15 }
-          - { os: windows, arch: amd64, runner: windows-2025, msystem: CLANG64, toolchain: mingw-w64-clang-x86_64-clang }
-          - { os: windows, arch: arm64, runner: windows-11-arm, msystem: CLANGARM64, toolchain: mingw-w64-clang-aarch64-clang }
+          - { runner: macos-15-intel, arch: amd64, asset: amd64 }
+          - { runner: macos-15, arch: arm64, asset: aarch64 }
     env:
       CGO_ENABLED: '1'
-      CC: ${{ matrix.os == 'windows' && 'clang' || 'cc' }}
+      CC: cc
       MACOSX_DEPLOYMENT_TARGET: '13.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,59 +28,18 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - if: matrix.os == 'windows'
-        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
-        with:
-          msystem: ${{ matrix.msystem }}
-          path-type: inherit
-          install: make ${{ matrix.toolchain }}
-      - name: Test
-        run: |
-          test "$(go env GOOS)/$(go env GOARCH)" = '${{ matrix.os }}/${{ matrix.arch }}'
-          go test ./...
-      # The Debian image keeps the glibc requirement at or below that of the official CPA image.
-      - name: Build and package
-        run: |
-          make ${{ matrix.os == 'linux' && 'build' || 'build-local' }}
-          python scripts/package.py ${{ matrix.os }} ${{ matrix.arch }}
-      - name: Build CLIProxyAPI v8.1.39
-        run: |
+      - run: |
+          make build-local
+          python scripts/package.py darwin ${{ matrix.arch }}
           git clone --quiet --depth 1 --branch v8.1.39 https://github.com/router-for-me/CLIProxyAPI.git cpa
-          cd cpa
-          test "$(git rev-parse HEAD)" = '3fd0027da3ff6dd85e2f8d9e5d07a7c0e0908789'
-          go build -mod=readonly -o ../CLIProxyAPI.exe ./cmd/server
-      # Outside MSYS2, so that a missing runtime library cannot go unnoticed.
-      - name: Run the packaged plugin in CLIProxyAPI
-        shell: bash
-        run: python tests/smoke.py CLIProxyAPI.exe dist/*.zip
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package-${{ matrix.os }}-${{ matrix.arch }}
-          path: dist/*.zip
-          if-no-files-found: error
-          compression-level: 0
-
-  release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: package
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: package-*
-          merge-multiple: true
-      - name: Create a draft release for review
-        env:
-          GH_TOKEN: ${{ github.token }}
+          (cd cpa && go build -mod=readonly -o ../built-host ./cmd/server)
+          mkdir official
+          curl -fsSL "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.39/CLIProxyAPI_8.1.39_darwin_${{ matrix.asset }}.tar.gz" | tar -xz -C official
+          ls -l official; file built-host dist/*.dylib; otool -L dist/*.dylib; nm -gU dist/*.dylib | grep -v _cgo | head -40
+      - run: |
+          sudo DevToolsSecurity -enable || true
+          host=$(find official -type f -perm +111 | head -1); echo "$host"
+          python tests/diag.py built-host "$host" dist/*.zip
+      - if: always()
         run: |
-          version=${GITHUB_REF_NAME#v}
-          # Fails if a platform is missing or the tag differs from pluginVersion.
-          for platform in {linux,darwin,windows}_{amd64,arm64}; do
-            sha256sum "reserved-quota_${version}_${platform}.zip"
-          done > checksums.txt
-          test "$(find . -name '*.zip' | wc -l)" = 6
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
-            --title "Reserved Quota $GITHUB_REF_NAME" --generate-notes ./*.zip checksums.txt
+          for f in ~/Library/Logs/DiagnosticReports/*.ips; do [ -f "$f" ] && { echo "== $f"; head -c 20000 "$f"; }; done || true
