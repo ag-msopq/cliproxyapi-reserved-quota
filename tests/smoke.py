@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import secrets
 import socket
 import subprocess
@@ -76,6 +77,14 @@ def main(cpa, archive):
     print("PASS:", Path(archive).name)
 
 
+def excerpt(text, size=12000):
+    # A crash states its reason first and may add thousands of lines of stacks.
+    text = re.sub(r"\b[0-9a-f]{40,}\b", "[redacted]", text)
+    if len(text) <= 2 * size:
+        return text
+    return f"{text[:size]}\n[... {len(text) - 2 * size} characters ...]\n{text[-size:]}"
+
+
 def run(cpa, folder, url, admin):
     def call(path, body=None, key=admin):
         request = Request(
@@ -106,13 +115,13 @@ def run(cpa, folder, url, admin):
                             break
                     except OSError:
                         pass
-                    assert time.monotonic() < deadline and host.poll() is None, (
-                        "plugin not ready"
-                    )
+                    if host.poll() is not None:
+                        raise AssertionError(f"host exited with {host.returncode}")
+                    assert time.monotonic() < deadline, "plugin not ready in time"
                     time.sleep(0.5)
                 check()
             except BaseException:
-                print((folder / "host.log").read_text(errors="replace")[-4000:])
+                print(excerpt((folder / "host.log").read_text(errors="replace")))
                 raise
             finally:
                 host.terminate()
