@@ -36,18 +36,19 @@ def attempt(label, cpa, archive, debug=False):
     try:
         smoke.main(Path(cpa).resolve(), Path(archive).resolve())
         print(f"RESULT {label}: ok", flush=True)
+        return 0
     except BaseException as error:
         traceback.print_exc(limit=1)
         print(f"RESULT {label}: {error!r}"[:300], flush=True)
+        return 1
     finally:
         subprocess.Popen = real
 
 
 built, official, archive = sys.argv[1:4]
-for n in range(3):
-    attempt(f"built-host-{n}", built, archive)
-for n in range(3):
-    attempt(f"official-host-{n}", official, archive)
-smoke.excerpt.__defaults__ = (60000,)
-attempt("built-host-lldb", built, archive, True)
-os._exit(0)
+failed = 0
+for n in range(15):
+    failed += attempt(f"built-host-{n}", built, archive)
+    failed += attempt(f"official-host-{n}", official, archive)
+print("FAILED", failed)
+sys.exit(failed > 0)
