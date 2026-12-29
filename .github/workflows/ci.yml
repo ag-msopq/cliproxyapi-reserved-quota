@@ -4,21 +4,11 @@ on:
 permissions:
   contents: read
 jobs:
-  diagnose:
-    name: diagnose (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: macos-14, arch: arm64, asset: aarch64 }
-          - { runner: macos-15, arch: arm64, asset: aarch64 }
-          - { runner: macos-26, arch: arm64, asset: aarch64 }
-          - { runner: macos-latest, arch: arm64, asset: aarch64 }
+  cross:
+    name: cross-build arm64 (macos-15-intel)
+    runs-on: macos-15-intel
+    timeout-minutes: 20
     env:
-      CGO_ENABLED: '1'
-      CC: cc
       MACOSX_DEPLOYMENT_TARGET: '13.0'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,21 +17,6 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.26.x'
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
       - run: |
-          make build-local
-          python scripts/package.py darwin ${{ matrix.arch }}
-          git clone --quiet --depth 1 --branch v8.1.39 https://github.com/router-for-me/CLIProxyAPI.git cpa
-          (cd cpa && go build -mod=readonly -o ../built-host ./cmd/server)
-          mkdir official
-          curl -fsSL "https://github.com/router-for-me/CLIProxyAPI/releases/download/v8.1.39/CLIProxyAPI_8.1.39_darwin_${{ matrix.asset }}.tar.gz" | tar -xz -C official
-          ls -l official; file built-host dist/*.dylib; otool -L dist/*.dylib; nm -gU dist/*.dylib | grep -v _cgo | head -40
-      - run: |
-          sudo DevToolsSecurity -enable || true
-          host=$(find official -type f -perm +111 | head -1); echo "$host"
-          python tests/diag.py built-host "$host" dist/*.zip
-      - if: always()
-        run: |
-          for f in ~/Library/Logs/DiagnosticReports/*.ips; do [ -f "$f" ] && { echo "== $f"; head -c 20000 "$f"; }; done || true
+          GOARCH=arm64 CC='clang -arch arm64' make build-local
+          file dist/*.dylib; codesign -dv dist/*.dylib; nm -gU dist/*.dylib | grep cliproxy_plugin_init
