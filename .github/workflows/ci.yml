@@ -12,8 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15-intel, arch: amd64, asset: amd64 }
+          - { runner: macos-14, arch: arm64, asset: aarch64 }
           - { runner: macos-15, arch: arm64, asset: aarch64 }
+          - { runner: macos-26, arch: arm64, asset: aarch64 }
+          - { runner: macos-latest, arch: arm64, asset: aarch64 }
     env:
       CGO_ENABLED: '1'
       CC: cc
