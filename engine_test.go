@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	_ "github.com/mattn/go-sqlite3"
 )
 
 var epoch = time.Unix(1800000000, 0).UTC()
@@ -383,6 +386,85 @@ func TestLateCorrection(t *testing.T) {
 			if err != nil || len(rows) != 2 {
 				t.Fatal(rows, err)
 			}
+		})
+	}
+}
+
+func TestLegacySampleSchema(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.sqlite")
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`CREATE TABLE samples(
+ owner TEXT NOT NULL, kind TEXT NOT NULL, used REAL NOT NULL, reset INTEGER NOT NULL,
+ estimated BOOLEAN NOT NULL, cycle INTEGER NOT NULL, PRIMARY KEY(owner,kind))`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := openStore(path, epoch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestQuotaResetReleasesHold(t *testing.T) {
+	for _, restart := range []bool{false, true} {
+		t.Run(fmt.Sprintf("restart=%t", restart), func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "state.sqlite")
+			e := fixture(t, path)
+			change(t, e, claude, policy{Weekly: rule{true, 10}, FiveHour: rule{true, 5}}, 200)
+			original := epoch.Unix() + 4*3600
+			e.observe(e.byID[claude.ID], samples{
+				short: {Used: 96, Reset: original},
+				week:  {Used: 91, Reset: epoch.Unix() + 5*86400},
+			}, epoch)
+			check(t, e, claude.ID, epoch, 5*86400)
+			now := epoch.Add(time.Minute)
+			if restart {
+				if err := e.db.Close(); err != nil {
+					t.Fatal(err)
+				}
+				e = fixture(t, path)
+			}
+			// A manual reset starts another full window, so its deadline is much earlier.
+			reset := now.Unix() + int64((5 * time.Hour).Seconds()) - 3*3600
+			e.observe(e.byID[claude.ID], samples{short: {Used: 0, Reset: reset}}, now)
+			check(t, e, claude.ID, now, 5*86400-60)
+			if got := e.byID[claude.ID].readings[short]; got.Used != 0 || got.Reset != reset || got.Cycle != reset {
+				t.Fatal("five-hour hold survived reset", got)
+			}
+			// The other window is independent. A delayed report of the replaced
+			// allowance is at least a minute earlier and must not restore its hold.
+			e.observe(e.byID[claude.ID], samples{short: {Cycle: original, Used: 96, Reset: reset - correctionSeconds - 1}}, now)
+			check(t, e, claude.ID, now, 5*86400-60)
+			if got := e.byID[claude.ID].readings[short].Reset; got != reset {
+				t.Fatal("old cycle replaced the reset", got)
+			}
+			// A plan upgrade starts a full weekly allowance from its effective time.
+			upgraded := now.Unix() + int64((7 * 24 * time.Hour).Seconds())
+			e.observe(e.byID[claude.ID], samples{week: {Used: 2, Reset: upgraded}}, now)
+			check(t, e, claude.ID, now, 0)
+			if got := e.byID[claude.ID].readings[week]; got.Used != 2 || got.Reset != upgraded || got.Cycle != upgraded {
+				t.Fatal("weekly hold survived upgrade", got)
+			}
+			e.observe(e.byID[claude.ID], samples{short: {Used: 95, Reset: reset}}, now)
+			check(t, e, claude.ID, now, int(reset-now.Unix()))
+			rows, err := e.db.history(math.MaxInt64, now)
+			if err != nil || len(rows) != 3 {
+				t.Fatal(rows, err)
+			}
+			for _, row := range rows {
+				if row.Kind == short && row.Reset == reset && row.At == now.Unix() {
+					return
+				}
+			}
+			t.Fatal("replacement cycle was not recorded separately", rows)
 		})
 	}
 }

@@ -51,7 +51,14 @@ type reading struct {
 	Used      float64 `json:"used"`
 	Reset     int64   `json:"reset"`
 	Estimated bool    `json:"estimated,omitempty"`
+	// Anchor retains the latest absolute deadline within this cycle.
+	Anchor int64 `json:"-"`
 }
+
+func (r reading) same(other reading) bool {
+	return r.Used == other.Used && r.Reset == other.Reset && r.Estimated == other.Estimated && r.Cycle == other.Cycle && r.Anchor == other.Anchor
+}
+
 type samples map[window]reading
 
 // Do not accept negative, nonfinite or implausibly distant provider values.
@@ -69,7 +76,18 @@ const correctionSeconds int64 = 60
 // don't carry the old peak across a rollover hidden by a few seconds of drift.
 func (old reading) merge(next reading, now int64) reading {
 	if next.Cycle == 0 {
-		next.Cycle = next.Reset
+		next.Cycle, next.Anchor = next.Reset, next.Reset
+	} else if old.Cycle != 0 && next.Cycle != old.Cycle {
+		return old
+	}
+	// A deadline at least a minute away, earlier or later, is a replacement
+	// allowance. A smaller movement is a correction of this cycle and must not
+	// discard its usage. A later correction must not move this cycle's anchor.
+	if old.Reset > now && (next.Reset+correctionSeconds <= old.Reset || next.Reset >= old.Reset+correctionSeconds || old.Anchor != 0 && (next.Reset+correctionSeconds <= old.Anchor || next.Reset >= old.Anchor+correctionSeconds)) {
+		if next.Used <= old.Used {
+			return next
+		}
+		return reading{Cycle: next.Reset, Used: next.Used, Reset: next.Reset, Anchor: next.Reset}
 	}
 	if old.Reset <= now {
 		// Correlate a late correction for history only. Never carry the usage
@@ -85,8 +103,18 @@ func (old reading) merge(next reading, now int64) reading {
 	if old.Estimated && (!next.Estimated || next.Reset < old.Reset) {
 		old.Reset, old.Estimated = next.Reset, next.Estimated
 	}
+	if !next.Estimated && (old.Anchor == 0 || next.Reset > old.Anchor && next.Reset < old.Anchor+correctionSeconds) {
+		old.Anchor = next.Reset
+	}
 	old.Used = max(old.Used, next.Used)
 	return old
+}
+
+func abs64(v int64) int64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 // Host callbacks can contain lowercase websocket header names alongside canonical HTTP names.

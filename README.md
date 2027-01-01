@@ -29,6 +29,6 @@ Requires a plugin-enabled CLIProxyAPI build (RPC schema 12+) and file-backed OAu
 
 Open **Reserved quota** in the management panel. For each account, enable the windows you want, enter the percentage to keep (1–99), and click **Save**. Both windows start disabled. The panel shows the last 30 days of reserve activations.
 
-Reserves are best effort: missing readings allow requests, and concurrent requests can cross the cutoff.
+Reserves are best effort: missing readings allow requests, and concurrent requests can cross the cutoff. The highest observed usage is held until its reset. A new reset at least a minute away, earlier or later, replaces that cycle, so a manual reset or plan change releases the hold immediately. A delayed report of the replaced cycle does not; a higher usage in the replacement observation is kept.
 
 [MIT license](LICENSE) · Derived from [Thomas Witt’s Weekly Quota Router](https://github.com/thomaswitt/cliproxyapi-quota-router) · [Credits and notices](NOTICE.md)

@@ -51,15 +51,23 @@ func TestQuotaJSON(t *testing.T) {
 
 func TestRollover(t *testing.T) {
 	peak := reading{Cycle: 150, Used: 96, Reset: 150, Estimated: true}
-	absolute := reading{Cycle: 130, Used: 85, Reset: 130, Estimated: false}
-	if got := peak.merge(absolute, 100); got.Estimated || got.Used != 96 || got.Reset != 130 {
+	absolute := reading{Used: 85, Reset: 130, Estimated: false}
+	if got := peak.merge(absolute, 100); got.Estimated || got.Used != 96 || got.Reset != 130 || got.Anchor != 130 {
 		t.Fatal(got)
 	}
-	fresh := reading{Cycle: 18120, Used: 1, Reset: 18120, Estimated: false}
-	if got := peak.merge(fresh, 121); got != fresh {
-		t.Fatal("estimated reset leaked into next window", got)
+	// A corrected deadline can move by a minute while usage rises. The movement
+	// starts another cycle, but its higher measurement must not be discarded.
+	corrected := reading{Used: 97, Reset: 210}
+	wantCorrected := reading{Cycle: 210, Used: 97, Reset: 210, Anchor: 210}
+	if got := absolute.merge(corrected, 100); got != wantCorrected {
+		t.Fatalf("replacement dropped increased usage: got %+v", got)
 	}
-	if got := absolute.merge(fresh, 130); got != fresh {
+	fresh := reading{Used: 1, Reset: 18120, Estimated: false}
+	want := reading{Cycle: fresh.Reset, Used: fresh.Used, Reset: fresh.Reset, Anchor: fresh.Reset}
+	if got := peak.merge(fresh, 150+correctionSeconds); got != want {
+		t.Fatalf("estimated reset leaked into next window: got %+v", got)
+	}
+	if got := absolute.merge(fresh, 130); got != want {
 		t.Fatal(got)
 	}
 }

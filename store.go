@@ -60,6 +60,9 @@ func openStore(path string, now time.Time) (*store, error) {
   cycle INTEGER NOT NULL, UNIQUE(owner,kind,cycle));
  CREATE INDEX IF NOT EXISTS expiry ON events(at);`)
 	if err == nil {
+		err = s.migrate()
+	}
+	if err == nil {
 		err = s.prune(now)
 	}
 	if err != nil {
@@ -67,6 +70,29 @@ func openStore(path string, now time.Time) (*store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func (s *store) migrate() error {
+	rows, err := s.Query(`PRAGMA table_info(samples)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	hasAnchor := false
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, kind string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &kind, &notNull, &dflt, &pk); err != nil {
+			return err
+		}
+		hasAnchor = hasAnchor || name == "anchor"
+	}
+	if err := rows.Err(); err != nil || hasAnchor {
+		return err
+	}
+	_, err = s.Exec(`ALTER TABLE samples ADD COLUMN anchor INTEGER NOT NULL DEFAULT 0`)
+	return err
 }
 
 func (s *store) prune(now time.Time) error {
@@ -91,7 +117,7 @@ func (s *store) load(a account, now time.Time) (*connection, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Query(`SELECT kind,used,reset,estimated,cycle FROM samples WHERE owner=? AND reset>?`, c.key, now.Unix()-correctionSeconds)
+	rows, err := s.Query(`SELECT kind,used,reset,estimated,cycle,anchor FROM samples WHERE owner=? AND reset>?`, c.key, now.Unix()-correctionSeconds)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +125,7 @@ func (s *store) load(a account, now time.Time) (*connection, error) {
 	for rows.Next() {
 		var w window
 		var r reading
-		if err := rows.Scan(&w, &r.Used, &r.Reset, &r.Estimated, &r.Cycle); err != nil {
+		if err := rows.Scan(&w, &r.Used, &r.Reset, &r.Estimated, &r.Cycle, &r.Anchor); err != nil {
 			return nil, err
 		}
 		c.readings[w] = r
@@ -122,17 +148,17 @@ func (s *store) savePolicy(c *connection, p policy) error {
 		return err
 	}
 	for w, r := range c.readings {
-		if _, err := tx.Exec(writeSample, c.key, w, r.Used, r.Reset, r.Estimated, r.Cycle); err != nil {
+		if _, err := tx.Exec(writeSample, c.key, w, r.Used, r.Reset, r.Estimated, r.Cycle, r.Anchor); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-const writeSample = `INSERT OR REPLACE INTO samples(owner,kind,used,reset,estimated,cycle) VALUES(?,?,?,?,?,?)`
+const writeSample = `INSERT OR REPLACE INTO samples(owner,kind,used,reset,estimated,cycle,anchor) VALUES(?,?,?,?,?,?,?)`
 
 func (s *store) saveReading(owner string, w window, r reading) error {
-	_, err := s.Exec(writeSample, owner, w, r.Used, r.Reset, r.Estimated, r.Cycle)
+	_, err := s.Exec(writeSample, owner, w, r.Used, r.Reset, r.Estimated, r.Cycle, r.Anchor)
 	return err
 }
 

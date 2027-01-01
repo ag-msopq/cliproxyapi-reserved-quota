@@ -130,12 +130,16 @@ func (e *engine) inventory(files []account, now time.Time) {
 // quiet credentials and transports that omit one or both quota headers.
 func (e *engine) observe(c *connection, incoming samples, now time.Time) {
 	for w, v := range incoming {
-		if v.Reset <= now.Unix() {
+		prev := c.readings[w]
+		limit := now.Add(w.duration() + time.Minute).Unix()
+		if prev.Anchor > 0 {
+			limit = max(limit, prev.Anchor+int64(w.duration()/time.Second))
+		}
+		if v.Reset <= now.Unix() || v.Reset > limit {
 			continue
 		}
-		prev := c.readings[w]
 		v = prev.merge(v, now.Unix())
-		if v == prev {
+		if v.same(prev) {
 			continue
 		}
 		c.readings[w] = v
